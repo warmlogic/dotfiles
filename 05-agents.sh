@@ -46,13 +46,17 @@ fi
 # gstack (https://github.com/garrytan/gstack): setup runs until gstack's
 # install registry lists the global Claude install, so a re-run finishes a
 # failed one, and not after, since re-running setup rewrites settings.json.
-# gstack updates itself with /gstack-upgrade. The flag keeps setup from asking
-# about its plan-tune hooks, which only enforce answers saved with
-# /plan-tune; `./setup --plan-tune-hooks` turns them on. --no-browser skips
-# downloading Playwright's Chromium (and an emoji font) for gstack's browser
-# skills; gstack fetches it the first time one of them runs.
+# gstack updates itself with /gstack-upgrade. The flags keep setup from adding
+# Claude Code hooks to settings.json, which dotfiles-private tracks: its
+# plan-tune hooks, skill routing (a "this fits /review" note on prompts),
+# skill contracts and its destructive-command guard. setup saves these choices
+# in ~/.gstack/config.yaml, so upgrades keep them; `gstack-config set <name>
+# on` turns one back on. --no-browser skips downloading Playwright's Chromium
+# (and an emoji font) for gstack's browser skills; gstack fetches it the
+# first time one of them runs.
 [[ -d ~/.claude/skills/gstack ]] || git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack
-grep -qs $'^claude\tglobal' ~/.gstack/installs.tsv || ~/.claude/skills/gstack/setup --no-plan-tune-hooks --no-browser
+grep -qs $'^claude\tglobal' ~/.gstack/installs.tsv ||
+  ~/.claude/skills/gstack/setup --no-plan-tune-hooks --no-skill-routing --no-skill-contracts --no-destructive-guard --no-browser
 
 # roborev's skills and agent hooks (both idempotent). Codex only: Claude's
 # roborev hooks are already in the dfp-tracked settings.json, and installing
