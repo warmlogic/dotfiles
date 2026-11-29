@@ -55,19 +55,28 @@ installed_exts="$(gh extension list 2>/dev/null | cut -f2)"
 for ext in ${(f)"$(sed -e 's/[[:space:]]*#.*//' -e '/^$/d' gh-extensions)"}; do
   check "gh extension: $ext" "gh extension install $ext" grep -qxF "$ext" <<<"$installed_exts"
 done
-check "SSH to GitHub works" "gh auth login --git-protocol ssh --web" \
-  eval 'ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
-check "commits signed with SSH key" "./02-brew.sh" \
-  eval '[[ "$(git config commit.gpgsign)" == true && "$(git config gpg.format)" == ssh ]]'
 check "~/.ssh/config includes the dotfiles SSH settings" "./01-bootstrap.sh" \
   grep -qxF 'Include ~/.ssh/config.d/dotfiles' ~/.ssh/config
-check "SSH key has a passphrase" "ssh-keygen -p -f ~/.ssh/id_ed25519" \
-  eval '! ssh-keygen -y -P "" -f ~/.ssh/id_ed25519'
+check "SSH key has a passphrase" "./02-brew.sh" \
+  eval '[[ -f ~/.ssh/id_ed25519 ]] && ! ssh-keygen -y -P "" -f ~/.ssh/id_ed25519'
+# Without a public key, grep -F "" would match every key and pass falsely
+blob="$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub 2>/dev/null)"
+registered="$([[ -n "$blob" ]] && gh ssh-key list 2>/dev/null | grep -F "$blob")"
+check "SSH key on GitHub for authentication" "./02-brew.sh" grep -q 'authentication$' <<<"$registered"
+check "SSH key on GitHub for signing" "./02-brew.sh" grep -q 'signing$' <<<"$registered"
+# BatchMode fails if ssh would ask for the passphrase, so this also confirms
+# the Keychain has it
+check "SSH to GitHub works" "./02-brew.sh" \
+  eval 'ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
+check "commits signed with SSH key" "./02-brew.sh" \
+  eval '[[ "$(git config commit.gpgsign)" == true && "$(git config gpg.format)" == ssh && "$(git config user.signingkey)" == ~/.ssh/id_ed25519.pub ]]'
 check "dotfiles remote uses ssh" "./02-brew.sh" \
   eval '[[ "$(git remote get-url origin)" == git@github.com:* ]]'
 
 print "── 03-macos.sh (spot checks)"
 check "key repeat set" "./03-macos.sh" eval '[[ "$(defaults read NSGlobalDomain KeyRepeat)" == 2 ]]'
+check "Caps Lock → Control" "./03-macos.sh" \
+  eval 'defaults -currentHost read -g | grep -q 30064771296'
 check "Dock size set" "./03-macos.sh" eval '[[ "$(defaults read com.apple.dock tilesize)" == 36 ]]'
 check "auto-update on" "./03-macos.sh" eval '[[ "$(defaults read /Library/Preferences/com.apple.commerce AutoUpdate)" == 1 ]]'
 check "FileVault on" "System Settings → Privacy & Security → FileVault" eval 'fdesetup status | grep -q "On"'

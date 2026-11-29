@@ -28,7 +28,7 @@ This also includes `tmux` files from [this repo](https://github.com/gpakosz/.tmu
 1. Run `01-bootstrap.sh` to copy `home/` into `$HOME` (first run asks for your git name and email)
 1. If installing Mac App Store apps with Brew, sign in to the Mac App Store
 1. Ensure the Brewfiles include only the programs you want to install
-   1. Run `02-brew.sh` to install apps (add `--work` on a work machine to layer `Brewfile.work` instead of `Brewfile.personal`). At the end it signs you in to GitHub with `gh` and installs the `gh` extensions listed in `gh-extensions`. The sign-in can create an SSH key and add it to your account. Give the key a passphrase when asked; see [SSH key passphrase](#ssh-key-passphrase). If it doesn't, see [SSH key](#ssh-key).
+   1. Run `02-brew.sh` to install apps (add `--work` on a work machine to layer `Brewfile.work` instead of `Brewfile.personal`). It also sets up your SSH key: it creates `~/.ssh/id_ed25519` if you have none and asks you to choose a passphrase (save it in your password manager), stores the passphrase in the Keychain, signs you in to GitHub with `gh`, and uploads the key for both git over ssh and commit signing. Then it installs the `gh` extensions listed in `gh-extensions`. See [SSH key](#ssh-key). It ends by opening, in the background, any app whose extensions macOS hasn't registered yet (Quick Look previewers like QLMarkdown, for example), since macOS registers them only when the app first opens. If macOS says your terminal was prevented from modifying apps, allow it under System Settings → Privacy & Security → App Management, quit and reopen the terminal, and re-run `02-brew.sh`: installing or updating apps in `/Applications` needs it, and warnings like a Mac App Store app failing to write its receipt come from it.
 1. Run `03-macos.sh` to set up macOS preferences (add `--work` on a work machine)
 1. Restart your computer
 1. Run `04-python.sh` to set up Python via `uv`
@@ -47,6 +47,8 @@ All machines:
 
 - [ ] 1Password (do this first; most other sign-ins come from it)
 - [ ] Safari → Settings → Extensions: enable Wipr 2
+- [ ] Safari → Settings → Advanced: turn on "Show full website address", "Press Tab to highlight each item on a webpage", and "Show features for web developers"
+- [ ] Safari → Settings → General: turn off "Open 'safe' files after downloading"
 - [ ] Google Chrome
 - [ ] Slack
 - [ ] Claude
@@ -55,7 +57,8 @@ All machines:
 - [ ] Docker Desktop: accept the license, and sign in if your company pays for it
 - [ ] Zoom
 - [ ] Spotify
-- [ ] Cursor and VS Code (GitHub sign-in / Settings Sync)
+- [ ] VS Code: Accounts (bottom left) → Backup and Sync Settings…, and sign in with GitHub
+- [ ] Cursor: sign in; to bring over VS Code's setup, Cursor Settings → General → import from VS Code
 - [ ] Little Snitch Mini (approve its network extension)
 - [ ] MonitorControl (grant Accessibility)
 
@@ -71,6 +74,7 @@ Personal (`Brewfile.personal`):
 - [ ] Loopback (license)
 - [ ] Steam
 - [ ] Amazon Kindle
+- [ ] Infuse: restore your Infuse Pro purchase, and share your media from this Mac; see [Infuse](#infuse-personal)
 
 ### Using Git and the bootstrap script
 
@@ -92,30 +96,23 @@ Don't edit `~/.exports` (or any other file `home/` provides) directly: the next 
 
 Git `user.name` and `user.email` aren't in this repo. `home/.gitconfig` includes `~/.gitconfig.local`, which `01-bootstrap.sh` creates on first run by asking for both (pressing Enter keeps any identity the machine already has). After that it's left alone; edit it with `git config --file ~/.gitconfig.local user.email you@example.com`.
 
-`02-brew.sh` also sets up commit signing once you're signed in to GitHub: it points `~/.gitconfig.local` at `~/.ssh/id_ed25519.pub` with `gpg.format ssh`, and uploads that key to GitHub as a signing key, so your commits show as Verified. It's skipped if you have no `~/.ssh/id_ed25519.pub` or signing is already configured.
-
 ### SSH key
 
-`02-brew.sh` signs you in with `gh auth login --git-protocol ssh`, which offers to generate `~/.ssh/id_ed25519` and add it to GitHub. Accept that and give the key a passphrase. If `gh` was already signed in, `02-brew.sh` skips the login, so no key gets created. The same happens if you decline. In that case, make the key yourself, then re-run `02-brew.sh` so it sets up commit signing with the key:
+One key, `~/.ssh/id_ed25519`, is used both for git over ssh and for signing commits (so they show as Verified on GitHub). `02-brew.sh` sets it all up, and each step is skipped when it's already done, so re-running it is safe and fixes whatever is missing:
 
-```sh
-ssh-keygen -t ed25519 -C "$(git config user.email)"        # writes ~/.ssh/id_ed25519; prompts for a passphrase
-ssh-add --apple-use-keychain ~/.ssh/id_ed25519              # store the passphrase in the Keychain
-gh ssh-key add ~/.ssh/id_ed25519.pub --title "$(scutil --get ComputerName)"
-```
+1. If `~/.ssh/id_ed25519` doesn't exist, creates it with `ssh-keygen` and asks for a passphrase. **Save the passphrase in your password manager**: you need it again if the Keychain ever loses it, and it can't be recovered.
+2. If the passphrase isn't in the Keychain yet, runs `ssh-add --apple-use-keychain`, which asks for it once more and stores it. You don't type it again after this. Keychain Access lists it as `SSH: /Users/<you>/.ssh/id_ed25519`. (The `security` command can't find these items, so don't use it to check.)
+3. Signs you in to GitHub with `gh` (skipping `gh`'s own key prompt) and uploads the public key twice, as an authentication key and as a signing key, titled with the computer name. It warns about any older keys with the same title, left from a key you replaced.
+4. Connects to GitHub once over ssh, which records GitHub's host key so later clones don't ask, and confirms the key works.
+5. Points `~/.gitconfig.local` at the key for signing (`gpg.format ssh`).
 
-### SSH key passphrase
+The Keychain side comes from `home/.ssh/config.d/dotfiles`, which turns on `UseKeychain` and `AddKeysToAgent` (bootstrap adds an `Include` for it to the top of `~/.ssh/config`, which otherwise stays yours, so hosts that tools like the AWS Toolkit add there survive re-runs), and `home/.zprofile` loads the key into the agent at login so commit signing works too.
 
-Give your SSH key a passphrase, and macOS remembers it in the Keychain so you don't have to type it. `home/.ssh/config.d/dotfiles` turns on `UseKeychain` (bootstrap adds an `Include` for it to the top of `~/.ssh/config`, which otherwise stays yours, so hosts that tools like the AWS Toolkit add there survive re-runs), and `home/.zprofile` loads the key into the agent at login so commit signing works too.
-
-```sh
-ssh-keygen -p -f ~/.ssh/id_ed25519                # add or change the passphrase
-ssh-add --apple-use-keychain ~/.ssh/id_ed25519    # store it in the Keychain (once per machine)
-```
+To replace the key (say you lost the passphrase): delete `~/.ssh/id_ed25519*`, delete both of its entries at https://github.com/settings/keys, and re-run `02-brew.sh`. To change the passphrase while keeping the key: `ssh-keygen -p -f ~/.ssh/id_ed25519`, then `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
 
 ### GitHub access
 
-- **ssh** (`git@github.com:` remotes) uses your SSH key; see [SSH key passphrase](#ssh-key-passphrase). On a network that blocks port 22, prefix the command with `git443` (e.g. `git443 pull`, defined in `home/.functions`) to reach GitHub's ssh on port 443 instead.
+- **ssh** (`git@github.com:` remotes) uses your SSH key; see [SSH key](#ssh-key). On a network that blocks port 22, prefix the command with `git443` (e.g. `git443 pull`, defined in `home/.functions`) to reach GitHub's ssh on port 443 instead.
 - **https** (`https://github.com/` URLs, e.g. private git gems in a Gemfile) uses your `gh` login: `home/.gitconfig` sets `gh` as the credential helper for GitHub.
 
 ### Install Homebrew formulae
@@ -136,6 +133,8 @@ When setting up a new Mac, you may want to set some sensible macOS defaults:
 ```sh
 ./03-macos.sh
 ```
+
+It also maps Caps Lock to Control for each keyboard connected at the time (macOS stores this per keyboard; re-run it after connecting a new external one).
 
 ### Python setup
 
@@ -177,6 +176,17 @@ Claude Code signs in to GitHub's hosted MCP server with OAuth, so no token sits 
 
 Re-running `claude-setup-github-mcp` replaces the server, for a new client ID or callback port (`GITHUB_MCP_CALLBACK_PORT`, which must match the app's redirect URI).
 
+### Infuse (personal)
+
+Infuse on other devices (Apple TV, iPhone, iPad) plays media from this Mac over macOS File Sharing ([Firecore's guide](https://support.firecore.com/hc/en-us/articles/18674431299991-Enabling-File-Sharing)):
+
+1. System Settings → General → Sharing: turn on File Sharing.
+2. Click its ⓘ button and add your media folders or disks under Shared Folders. Choose Read & Write if you want to delete files from Infuse, Read Only if not.
+3. Click Options and turn on Windows File Sharing for your user (Infuse needs it). macOS asks for your password.
+4. In Infuse: Settings (gear) → Add Files → pick this Mac under Available Shares, and sign in with your Mac username and password. If the Mac isn't listed, choose Other… and enter its `.local` name or IP address.
+
+An Apple Account password doesn't work for this. If you sign in to this Mac with one, make a Standard user for sharing and add it to each shared folder. If playback stutters, edit the share in Infuse and try another SMB Version.
+
 ### AWS, ECR and EKS credentials (work)
 
 AWS credentials come from your Google Workspace account through its SAML app, so nothing needs to run before using AWS. The default AWS profile gets them from [gsts](https://github.com/ruimarinho/gsts) on demand. Docker's ECR credential helper and kubectl's EKS token both ride on that profile.
@@ -213,10 +223,6 @@ The Chrome fallback needs Chrome itself (not just a Google web session) signed i
 #### Safari Extensions
 
 - Installed via the Brewfiles
-
-#### Visual Studio Code
-
-- Turn on syncing
 
 ## Feedback
 

@@ -33,14 +33,62 @@ else
   fi
 fi
 
-# Install everything shared, then the personal or work overlay
-brew bundle --file=Brewfile.common
-brew bundle --file="Brewfile.$PROFILE"
+# Install everything shared, then the personal or work overlay. Failures are
+# reported at the end of the script, so they don't scroll out of sight.
+bundle_failed=false
+brew bundle --file=Brewfile.common || bundle_failed=true
+brew bundle --file="Brewfile.$PROFILE" || bundle_failed=true
 
-# Sign in to GitHub. With the ssh protocol, gh offers to generate an SSH key
-# (if you have none) and upload it to your account.
+# One SSH key, ~/.ssh/id_ed25519, for git over ssh and for signing commits.
+# This script owns the whole key setup, and every step checks before it acts,
+# so it's safe to re-run. To replace the key: delete ~/.ssh/id_ed25519*, delete
+# the old key at https://github.com/settings/keys, and re-run this script.
+key=~/.ssh/id_ed25519
+if [[ -z "${CI}" ]]; then
+  if [[ ! -f $key ]]; then
+    print -P "%BCreating $key. Choose a passphrase and save it in your password manager.%b"
+    print -P "%BYou type it twice now and once more below; after that the Keychain remembers it.%b"
+    ssh-keygen -t ed25519 -C "$(git config user.email)" -f $key || exit 1
+  fi
+  # Load the key from the Keychain into the agent; if it isn't there, ask for
+  # the passphrase once and store it
+  ssh-add --apple-load-keychain -q 2>/dev/null
+  if ! ssh-add -l 2>/dev/null | grep -qF "$(ssh-keygen -lf $key.pub | cut -d' ' -f2)"; then
+    print -P "%BEnter the passphrase for $key to store it in the Keychain:%b"
+    ssh-add --apple-use-keychain $key || exit 1
+  fi
+fi
+
+# Sign in to GitHub. gh's own SSH key prompt is skipped: the key is made above
+# and uploaded below, so a re-run fixes a missing upload too.
+scopes=(admin:public_key admin:ssh_signing_key)
 if ! gh auth status &>/dev/null; then
-  gh auth login --hostname github.com --git-protocol ssh --web --scopes admin:ssh_signing_key
+  gh auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key --scopes "${(j:,:)scopes}"
+fi
+missing=()
+for s in $scopes; do gh auth status 2>&1 | grep -q "'$s'" || missing+=$s; done
+(( ${#missing} )) && gh auth refresh --hostname github.com --scopes "${(j:,:)missing}"
+
+# Upload the key to GitHub, for authentication and for signing (so commits
+# show as Verified), unless it's already there
+if [[ -z "${CI}" && -f $key.pub ]]; then
+  blob="$(cut -d' ' -f2 $key.pub)"
+  title="$(scutil --get ComputerName)"
+  registered="$(gh ssh-key list)"
+  for type in authentication signing; do
+    grep -F "$blob" <<<"$registered" | grep -q "$type"$ ||
+      gh ssh-key add $key.pub --type $type --title "$title"
+  done
+  # Same-named keys that aren't this one are left over from an old key
+  stale="$(grep -F "$title"$'\t' <<<"$registered" | grep -vF "$blob")"
+  [[ -n "$stale" ]] && print -P "%F{yellow}Old keys named \"$title\" are still on GitHub; delete them at https://github.com/settings/keys:%f\n$stale"
+  # Connect once, which records GitHub's host key so later clones don't ask,
+  # and proves the key works
+  if ssh -T -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"; then
+    echo "SSH to GitHub works."
+  else
+    print -P "%F{red}SSH to GitHub failed; run: ssh -T git@github.com%f"
+  fi
 fi
 
 # Install gh extensions from ./gh-extensions (already-installed ones are a
@@ -50,15 +98,13 @@ for ext in ${(f)"$(sed -e 's/[[:space:]]*#.*//' -e '/^$/d' gh-extensions)"}; do
 done
 [[ -z "${CI}" ]] && gh extension upgrade --all
 
-# Sign commits with the same SSH key, and register it with GitHub as a signing
-# key so commits show as Verified. Identity-specific, so it goes in ~/.gitconfig.local.
-if [[ -f ~/.ssh/id_ed25519.pub ]] && ! git config --file ~/.gitconfig.local gpg.format &>/dev/null; then
-  gh auth status 2>&1 | grep -q admin:ssh_signing_key || gh auth refresh --hostname github.com --scopes admin:ssh_signing_key
-  gh ssh-key add ~/.ssh/id_ed25519.pub --type signing --title "$(scutil --get ComputerName)" &&
-    git config --file ~/.gitconfig.local gpg.format ssh &&
-    git config --file ~/.gitconfig.local user.signingkey ~/.ssh/id_ed25519.pub &&
-    git config --file ~/.gitconfig.local commit.gpgsign true &&
-    git config --file ~/.gitconfig.local tag.gpgsign true
+# Sign commits with the same SSH key. Identity-specific, so it goes in
+# ~/.gitconfig.local.
+if [[ -f $key.pub ]]; then
+  git config --file ~/.gitconfig.local gpg.format ssh
+  git config --file ~/.gitconfig.local user.signingkey $key.pub
+  git config --file ~/.gitconfig.local commit.gpgsign true
+  git config --file ~/.gitconfig.local tag.gpgsign true
 fi
 
 # The first clone can be over https (public repo, no key needed yet); switch
@@ -103,3 +149,20 @@ ln -sf "$ZSH_CUSTOM/themes/spaceship-prompt/spaceship.zsh-theme" "$ZSH_CUSTOM/th
 [[ -d "$ZSH_CUSTOM/plugins/zsh-autosuggestions" ]] || git clone https://github.com/zsh-users/zsh-autosuggestions "$ZSH_CUSTOM/plugins/zsh-autosuggestions"
 
 source ~/.zshrc
+
+# Some apps finish installing only when first opened: macOS registers an
+# app's extensions (Quick Look previews, Safari extensions) on first launch.
+# Open, in the background, each app whose extensions aren't registered yet.
+registered="$(pluginkit -m -A -v 2>/dev/null)"
+[[ -z "${CI}" ]] && for app in /Applications/*.app(N); do
+  [[ -n "$(print -l "$app"/Contents/PlugIns/*.appex(N))" ]] || continue
+  grep -qF "$app/" <<<"$registered" && continue
+  echo "Opening ${app:t:r} once so macOS registers its extensions"
+  open -g "$app"
+done
+
+# Most often an app failed because macOS blocked the terminal from changing
+# /Applications. The permission applies only after the terminal restarts.
+if $bundle_failed; then
+  print -P "%F{yellow}Some Brewfile entries didn't install. If macOS said your terminal was prevented from modifying apps, allow it in System Settings → Privacy & Security → App Management, quit and reopen the terminal, and re-run ./02-brew.sh.%f"
+fi
