@@ -4,6 +4,8 @@
 
 cask_args appdir: '/Applications'
 
+brew 'flexget' # RSS automation; setup notes are in dotfiles-private
+
 cask 'ableton-live-lite'
 cask 'loopback'
 # cask 'oversight' # alert on camera or mic usage
@@ -18,4 +20,5 @@ cask 'vlc'
 mas 'Amazon Kindle', id: 302584613
 mas 'GarageBand', id: 682658836
 mas 'iMovie', id: 408981434
+mas 'Infuse', id: 1136220934
 # mas 'Table Tool', id: 1122008420 # CSV viewer/editor and quicklook

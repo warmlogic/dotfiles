@@ -55,19 +55,38 @@ installed_exts="$(gh extension list 2>/dev/null | cut -f2)"
 for ext in ${(f)"$(sed -e 's/[[:space:]]*#.*//' -e '/^$/d' gh-extensions)"}; do
   check "gh extension: $ext" "gh extension install $ext" grep -qxF "$ext" <<<"$installed_exts"
 done
-check "SSH to GitHub works" "gh auth login --git-protocol ssh --web" \
-  eval 'ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
-check "commits signed with SSH key" "./02-brew.sh" \
-  eval '[[ "$(git config commit.gpgsign)" == true && "$(git config gpg.format)" == ssh ]]'
 check "~/.ssh/config includes the dotfiles SSH settings" "./01-bootstrap.sh" \
   grep -qxF 'Include ~/.ssh/config.d/dotfiles' ~/.ssh/config
-check "SSH key has a passphrase" "ssh-keygen -p -f ~/.ssh/id_ed25519" \
-  eval '! ssh-keygen -y -P "" -f ~/.ssh/id_ed25519'
+check "SSH key has a passphrase" "ssh-keygen -p -f ~/.ssh/id_ed25519 (or ./02-brew.sh if there is no key)" \
+  eval '[[ -f ~/.ssh/id_ed25519 ]] && ! ssh-keygen -y -P "" -f ~/.ssh/id_ed25519'
+# Without a public key, grep -F "" would match every key and pass falsely
+blob="$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub 2>/dev/null)"
+registered="$([[ -n "$blob" ]] && gh ssh-key list 2>/dev/null | grep -F "$blob")"
+check "SSH key on GitHub for authentication" "./02-brew.sh" grep -q 'authentication$' <<<"$registered"
+check "SSH key on GitHub for signing" "./02-brew.sh" grep -q 'signing$' <<<"$registered"
+# Bypasses the agent and never prompts, so it passes only if ssh reads the
+# passphrase from the Keychain (same test as 02-brew.sh)
+check "SSH to GitHub works, passphrase in the Keychain" "./02-brew.sh" \
+  eval 'ssh -T -o IdentityAgent=none -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
+# 02-brew.sh fills in only the signing settings ~/.gitconfig.local lacks, so a
+# value set there to something else is yours on purpose: a warning, not a
+# failure. Unset is judged in that file alone: home/.gitconfig ships
+# commit.gpgsign = false, so the merged value is never empty.
+signing="$(git config gpg.format) $(git config commit.gpgsign) $(git config user.signingkey)"
+if [[ "$signing" == "ssh true $HOME/.ssh/id_ed25519.pub" ]]; then
+  ok "commits signed with SSH key"
+elif [[ -z "$(git config --file ~/.gitconfig.local commit.gpgsign)" ]]; then
+  bad "commits signed with SSH key" "./02-brew.sh"
+else
+  warn "commit signing set by hand (gpg.format, commit.gpgsign, user.signingkey: $signing)" "fine if on purpose; change it in ~/.gitconfig.local"
+fi
 check "dotfiles remote uses ssh" "./02-brew.sh" \
   eval '[[ "$(git remote get-url origin)" == git@github.com:* ]]'
 
 print "── 03-macos.sh (spot checks)"
 check "key repeat set" "./03-macos.sh" eval '[[ "$(defaults read NSGlobalDomain KeyRepeat)" == 2 ]]'
+check "Caps Lock → Control" "./03-macos.sh" \
+  eval 'defaults -currentHost read -g | grep -q 30064771296'
 check "Dock size set" "./03-macos.sh" eval '[[ "$(defaults read com.apple.dock tilesize)" == 36 ]]'
 check "auto-update on" "./03-macos.sh" eval '[[ "$(defaults read /Library/Preferences/com.apple.commerce AutoUpdate)" == 1 ]]'
 check "FileVault on" "System Settings → Privacy & Security → FileVault" eval 'fdesetup status | grep -q "On"'

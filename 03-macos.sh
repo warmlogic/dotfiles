@@ -195,6 +195,15 @@ defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
 defaults write NSGlobalDomain KeyRepeat -int 2
 defaults write NSGlobalDomain InitialKeyRepeat -int 25
 
+# Caps Lock → Control (System Settings → Keyboard → Modifier Keys). macOS
+# keeps this per keyboard, by vendor and product ID, so it's set for each
+# keyboard connected now; re-run for a new external one. Applies after logout.
+hidutil list --matching '{"PrimaryUsagePage":1,"PrimaryUsage":6}' | awk '/^0x/ {print $1, $2}' | sort -u |
+  while read vendor product; do
+    defaults -currentHost write -g "com.apple.keyboard.modifiermapping.$((vendor))-$((product))-0" -array \
+      '<dict><key>HIDKeyboardModifierMappingSrc</key><integer>30064771129</integer><key>HIDKeyboardModifierMappingDst</key><integer>30064771296</integer></dict>'
+  done
+
 # # Set language and text formats
 # # Note: if you're in the US, replace
 # # `"en" "nl"` with `"en-US"`
@@ -739,23 +748,6 @@ sudo defaults write /Library/Preferences/com.apple.commerce AutoUpdate -bool tru
 # defaults write com.apple.messageshelper.MessageController SOInputLineSettings -dict-add "continuousSpellCheckingEnabled" -bool false
 
 ###############################################################################
-# Safari                                                                      #
-###############################################################################
-
-# Writing Safari's preferences needs Full Disk Access for the terminal
-# (System Settings → Privacy & Security → Full Disk Access)
-
-# Show the Develop menu and web inspector
-defaults write com.apple.Safari IncludeDevelopMenu -bool true
-defaults write com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
-
-# Press Tab to highlight each item on a web page
-defaults write com.apple.Safari WebKitTabToLinksPreferenceKey -bool true
-
-# Don't open "safe" files automatically after downloading
-defaults write com.apple.Safari AutoOpenSafeDownloads -bool false
-
-###############################################################################
 # Google Chrome & Google Chrome Canary                                        #
 ###############################################################################
 
@@ -777,15 +769,17 @@ defaults write com.google.Chrome PMPrintingExpandedStateForPrint2 -bool true
 
 # Transmission is only in Brewfile.personal
 if ! $IS_WORK; then
-    # # Use `~/Downloads/torrents` to store incomplete downloads
+    # # Use `~/Downloads/torrents_local` to store incomplete downloads
     # defaults write org.m0k.transmission UseIncompleteDownloadFolder -bool true
-    # defaults write org.m0k.transmission IncompleteDownloadFolder -string "${HOME}/Downloads/torrents"
+    # defaults write org.m0k.transmission IncompleteDownloadFolder -string "${HOME}/Downloads/torrents_local"
 
     # # Use `~/Downloads` to store completed downloads
     # defaults write org.m0k.transmission DownloadLocationConstant -bool true
 
-    # Auto import from `~/Downloads/torrents`
-    defaults write org.m0k.transmission AutoImportDirectory -string "${HOME}/Downloads/torrents"
+    # Auto import from `~/Downloads/torrents_local`
+    mkdir -p "${HOME}/Downloads/torrents_local"
+    defaults write org.m0k.transmission AutoImport -bool true
+    defaults write org.m0k.transmission AutoImportDirectory -string "${HOME}/Downloads/torrents_local"
 
     # Don't prompt for confirmation before downloading
     defaults write org.m0k.transmission DownloadAsk -bool false
@@ -818,12 +812,6 @@ fi
 
 # # Allow QLStephen QuickLook generator to show yaml files
 # /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes: string public.yaml" ~/Library/QuickLook/QLStephen.qlgenerator/Contents/Info.plist
-
-# Remove the quarantine attribute from Syntax Highlight (Homebrew dropped
-# --no-quarantine), so its Quick Look extension loads
-if [ -d "/Applications/Syntax Highlight.app" ]; then
-    xattr -d -r com.apple.quarantine "/Applications/Syntax Highlight.app"
-fi
 
 # Open these at login (each is added once, so re-runs are safe). The first
 # time, macOS may ask to let your terminal control System Events.
