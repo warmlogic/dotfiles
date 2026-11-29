@@ -75,21 +75,23 @@ if [[ -z "${CI}" && -f $key.pub ]]; then
   # Same-named keys that aren't this one are left over from an old key
   stale="$(grep -F "$title"$'\t' <<<"$registered" | grep -vF "$blob")"
   [[ -n "$stale" ]] && print -P "%F{yellow}Old keys named \"$title\" are still on GitHub; delete them at https://github.com/settings/keys:%f\n$stale"
-  # Connect to GitHub bypassing the agent and never prompting: that works only
-  # if ssh can read the passphrase from the Keychain. If it can't, store it and
-  # try again. Connecting also records GitHub's host key, so clones don't ask.
+  # Connect to GitHub with only this key, bypassing the agent and never
+  # prompting: that works only if ssh can read the passphrase from the
+  # Keychain. Refused for that reason → store the passphrase and try again.
+  # Connecting also records GitHub's host key, so later clones don't ask.
   github_ssh() {
-    ssh -T -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=accept-new git@github.com 2>&1 |
-      grep -q "successfully authenticated"
+    ssh -T -o IdentityAgent=none -o IdentitiesOnly=yes -i $key -o BatchMode=yes \
+      -o StrictHostKeyChecking=accept-new git@github.com 2>&1
   }
-  if ! github_ssh; then
+  out="$(github_ssh)"
+  if [[ "$out" == *"Permission denied"* ]]; then
     print -P "%BEnter the passphrase for $key to store it in the Keychain:%b"
-    ssh-add --apple-use-keychain $key || exit 1
+    ssh-add --apple-use-keychain $key && out="$(github_ssh)"
   fi
-  if github_ssh; then
+  if [[ "$out" == *"successfully authenticated"* ]]; then
     echo "SSH to GitHub works, with the passphrase from the Keychain."
   else
-    print -P "%F{red}SSH to GitHub failed; run: ssh -T git@github.com%f"
+    print -P "%F{red}SSH to GitHub failed:%f\n$out"
   fi
 fi
 
