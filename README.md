@@ -101,10 +101,9 @@ Git `user.name` and `user.email` aren't in this repo. `home/.gitconfig` includes
 One key, `~/.ssh/id_ed25519`, is used both for git over ssh and for signing commits (so they show as Verified on GitHub). `02-brew.sh` sets it all up, and each step is skipped when it's already done, so re-running it is safe and fixes whatever is missing:
 
 1. If `~/.ssh/id_ed25519` doesn't exist, creates it with `ssh-keygen` and asks for a passphrase. **Save the passphrase in your password manager**: you need it again if the Keychain ever loses it, and it can't be recovered.
-2. If the passphrase isn't in the Keychain yet, runs `ssh-add --apple-use-keychain`, which asks for it once more and stores it. You don't type it again after this. Keychain Access lists it as `SSH: /Users/<you>/.ssh/id_ed25519`. (The `security` command can't find these items, so don't use it to check.)
-3. Signs you in to GitHub with `gh` (skipping `gh`'s own key prompt) and uploads the public key twice, as an authentication key and as a signing key, titled with the computer name. It warns about any older keys with the same title, left from a key you replaced.
-4. Connects to GitHub once over ssh, which records GitHub's host key so later clones don't ask, and confirms the key works.
-5. Points `~/.gitconfig.local` at the key for signing (`gpg.format ssh`).
+2. Signs you in to GitHub with `gh` (skipping `gh`'s own key prompt) and uploads the public key twice, as an authentication key and as a signing key, titled with the computer name. It warns about any older keys with the same title, left from a key you replaced.
+3. Connects to GitHub over ssh without the agent, which works only if ssh can read the passphrase from the Keychain. If it can't, runs `ssh-add --apple-use-keychain`, which asks for the passphrase once more and stores it, then connects again. You don't type it again after this. Connecting also records GitHub's host key, so later clones don't ask. Keychain Access lists the passphrase as `SSH: /Users/<you>/.ssh/id_ed25519`; the `security` command can't find these items, so don't use it to check.
+4. Points `~/.gitconfig.local` at the key for signing (`gpg.format ssh`). Only settings that aren't set yet are written, so turning signing off survives re-runs.
 
 The Keychain side comes from `home/.ssh/config.d/dotfiles`, which turns on `UseKeychain` and `AddKeysToAgent` (bootstrap adds an `Include` for it to the top of `~/.ssh/config`, which otherwise stays yours, so hosts that tools like the AWS Toolkit add there survive re-runs), and `home/.zprofile` loads the key into the agent at login so commit signing works too.
 

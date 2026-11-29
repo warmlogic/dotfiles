@@ -57,17 +57,17 @@ for ext in ${(f)"$(sed -e 's/[[:space:]]*#.*//' -e '/^$/d' gh-extensions)"}; do
 done
 check "~/.ssh/config includes the dotfiles SSH settings" "./01-bootstrap.sh" \
   grep -qxF 'Include ~/.ssh/config.d/dotfiles' ~/.ssh/config
-check "SSH key has a passphrase" "./02-brew.sh" \
+check "SSH key has a passphrase" "ssh-keygen -p -f ~/.ssh/id_ed25519 (or ./02-brew.sh if there is no key)" \
   eval '[[ -f ~/.ssh/id_ed25519 ]] && ! ssh-keygen -y -P "" -f ~/.ssh/id_ed25519'
 # Without a public key, grep -F "" would match every key and pass falsely
 blob="$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub 2>/dev/null)"
 registered="$([[ -n "$blob" ]] && gh ssh-key list 2>/dev/null | grep -F "$blob")"
 check "SSH key on GitHub for authentication" "./02-brew.sh" grep -q 'authentication$' <<<"$registered"
 check "SSH key on GitHub for signing" "./02-brew.sh" grep -q 'signing$' <<<"$registered"
-# BatchMode fails if ssh would ask for the passphrase, so this also confirms
-# the Keychain has it
-check "SSH to GitHub works" "./02-brew.sh" \
-  eval 'ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
+# Bypasses the agent and never prompts, so it passes only if ssh reads the
+# passphrase from the Keychain (same test as 02-brew.sh)
+check "SSH to GitHub works, passphrase in the Keychain" "./02-brew.sh" \
+  eval 'ssh -T -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
 check "commits signed with SSH key" "./02-brew.sh" \
   eval '[[ "$(git config commit.gpgsign)" == true && "$(git config gpg.format)" == ssh && "$(git config user.signingkey)" == ~/.ssh/id_ed25519.pub ]]'
 check "dotfiles remote uses ssh" "./02-brew.sh" \

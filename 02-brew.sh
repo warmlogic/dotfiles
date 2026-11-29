@@ -50,13 +50,6 @@ if [[ -z "${CI}" ]]; then
     print -P "%BYou type it twice now and once more below; after that the Keychain remembers it.%b"
     ssh-keygen -t ed25519 -C "$(git config user.email)" -f $key || exit 1
   fi
-  # Load the key from the Keychain into the agent; if it isn't there, ask for
-  # the passphrase once and store it
-  ssh-add --apple-load-keychain -q 2>/dev/null
-  if ! ssh-add -l 2>/dev/null | grep -qF "$(ssh-keygen -lf $key.pub | cut -d' ' -f2)"; then
-    print -P "%BEnter the passphrase for $key to store it in the Keychain:%b"
-    ssh-add --apple-use-keychain $key || exit 1
-  fi
 fi
 
 # Sign in to GitHub. gh's own SSH key prompt is skipped: the key is made above
@@ -82,10 +75,19 @@ if [[ -z "${CI}" && -f $key.pub ]]; then
   # Same-named keys that aren't this one are left over from an old key
   stale="$(grep -F "$title"$'\t' <<<"$registered" | grep -vF "$blob")"
   [[ -n "$stale" ]] && print -P "%F{yellow}Old keys named \"$title\" are still on GitHub; delete them at https://github.com/settings/keys:%f\n$stale"
-  # Connect once, which records GitHub's host key so later clones don't ask,
-  # and proves the key works
-  if ssh -T -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"; then
-    echo "SSH to GitHub works."
+  # Connect to GitHub bypassing the agent and never prompting: that works only
+  # if ssh can read the passphrase from the Keychain. If it can't, store it and
+  # try again. Connecting also records GitHub's host key, so clones don't ask.
+  github_ssh() {
+    ssh -T -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=accept-new git@github.com 2>&1 |
+      grep -q "successfully authenticated"
+  }
+  if ! github_ssh; then
+    print -P "%BEnter the passphrase for $key to store it in the Keychain:%b"
+    ssh-add --apple-use-keychain $key || exit 1
+  fi
+  if github_ssh; then
+    echo "SSH to GitHub works, with the passphrase from the Keychain."
   else
     print -P "%F{red}SSH to GitHub failed; run: ssh -T git@github.com%f"
   fi
@@ -99,12 +101,12 @@ done
 [[ -z "${CI}" ]] && gh extension upgrade --all
 
 # Sign commits with the same SSH key. Identity-specific, so it goes in
-# ~/.gitconfig.local.
+# ~/.gitconfig.local. Only unset values are written, so a setting you changed
+# on purpose (signing off, another key) survives re-runs.
 if [[ -f $key.pub ]]; then
-  git config --file ~/.gitconfig.local gpg.format ssh
-  git config --file ~/.gitconfig.local user.signingkey $key.pub
-  git config --file ~/.gitconfig.local commit.gpgsign true
-  git config --file ~/.gitconfig.local tag.gpgsign true
+  for setting value in gpg.format ssh user.signingkey $key.pub commit.gpgsign true tag.gpgsign true; do
+    git config --file ~/.gitconfig.local --get $setting >/dev/null || git config --file ~/.gitconfig.local $setting $value
+  done
 fi
 
 # The first clone can be over https (public repo, no key needed yet); switch
