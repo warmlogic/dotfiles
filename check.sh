@@ -68,12 +68,14 @@ check "SSH key on GitHub for signing" "./02-brew.sh" grep -q 'signing$' <<<"$reg
 # passphrase from the Keychain (same test as 02-brew.sh)
 check "SSH to GitHub works, passphrase in the Keychain" "./02-brew.sh" \
   eval 'ssh -T -o IdentityAgent=none -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"'
-# 02-brew.sh fills in only unset signing settings, so a value set to something
-# else is yours on purpose: a warning, not a failure
+# 02-brew.sh fills in only the signing settings ~/.gitconfig.local lacks, so a
+# value set there to something else is yours on purpose: a warning, not a
+# failure. Unset is judged in that file alone: home/.gitconfig ships
+# commit.gpgsign = false, so the merged value is never empty.
 signing="$(git config gpg.format) $(git config commit.gpgsign) $(git config user.signingkey)"
 if [[ "$signing" == "ssh true $HOME/.ssh/id_ed25519.pub" ]]; then
   ok "commits signed with SSH key"
-elif [[ -z "$(git config commit.gpgsign)" ]]; then
+elif [[ -z "$(git config --file ~/.gitconfig.local commit.gpgsign)" ]]; then
   bad "commits signed with SSH key" "./02-brew.sh"
 else
   warn "commit signing set by hand (gpg.format, commit.gpgsign, user.signingkey: $signing)" "fine if on purpose; change it in ~/.gitconfig.local"
