@@ -813,12 +813,6 @@ fi
 # # Allow QLStephen QuickLook generator to show yaml files
 # /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes: string public.yaml" ~/Library/QuickLook/QLStephen.qlgenerator/Contents/Info.plist
 
-# Remove the quarantine attribute from Syntax Highlight (Homebrew dropped
-# --no-quarantine), so its Quick Look extension loads
-if [ -d "/Applications/Syntax Highlight.app" ]; then
-    xattr -d -r com.apple.quarantine "/Applications/Syntax Highlight.app"
-fi
-
 # Open these at login (each is added once, so re-runs are safe). The first
 # time, macOS may ask to let your terminal control System Events.
 login_items="$(osascript -e 'tell application "System Events" to get the name of every login item')"
