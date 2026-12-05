@@ -58,7 +58,6 @@ All machines:
 - [ ] Zoom
 - [ ] Spotify
 - [ ] VS Code: Accounts (bottom left) → Backup and Sync Settings…, and sign in with GitHub
-- [ ] Cursor: sign in; to bring over VS Code's setup, Cursor Settings → General → import from VS Code
 - [ ] Little Snitch Mini (approve its network extension)
 - [ ] MonitorControl (grant Accessibility)
 
@@ -74,7 +73,7 @@ Personal (`Brewfile.personal`):
 - [ ] Loopback (license)
 - [ ] Steam
 - [ ] Amazon Kindle
-- [ ] Infuse: restore your Infuse Pro purchase, and share your media from this Mac; see [Infuse](#infuse-personal)
+- [ ] Infuse: restore your Infuse Pro purchase, and share your media from this Mac ([Firecore's guide](https://support.firecore.com/hc/en-us/articles/18674431299991-Enabling-File-Sharing))
 
 ### Using Git and the bootstrap script
 
@@ -174,17 +173,6 @@ Claude Code signs in to GitHub's hosted MCP server with OAuth, so no token sits 
 3. In Claude Code: `/mcp` → `github` → Authenticate, and approve in the browser. Then try it on a private repo of an organization you belong to: an organization that restricts OAuth apps hides its private repos until an owner approves the app (request it under GitHub → Settings → Applications).
 
 Re-running `claude-setup-github-mcp` replaces the server, for a new client ID or callback port (`GITHUB_MCP_CALLBACK_PORT`, which must match the app's redirect URI).
-
-### Infuse (personal)
-
-Infuse on other devices (Apple TV, iPhone, iPad) plays media from this Mac over macOS File Sharing ([Firecore's guide](https://support.firecore.com/hc/en-us/articles/18674431299991-Enabling-File-Sharing)):
-
-1. System Settings → General → Sharing: turn on File Sharing.
-2. Click its ⓘ button and add your media folders or disks under Shared Folders. Choose Read & Write if you want to delete files from Infuse, Read Only if not.
-3. Click Options and turn on Windows File Sharing for your user (Infuse needs it). macOS asks for your password.
-4. In Infuse: Settings (gear) → Add Files → pick this Mac under Available Shares, and sign in with your Mac username and password. If the Mac isn't listed, choose Other… and enter its `.local` name or IP address.
-
-An Apple Account password doesn't work for this. If you sign in to this Mac with one, make a Standard user for sharing and add it to each shared folder. If playback stutters, edit the share in Infuse and try another SMB Version.
 
 ### AWS, ECR and EKS credentials (work)
 
