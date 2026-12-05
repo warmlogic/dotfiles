@@ -143,18 +143,6 @@ function getcertnames() {
     fi;
 }
 
-# `cx` with no arguments opens the current directory in Cursor, otherwise opens the
-# given location
-function cx() {
-  if [ $# -eq 0 ]; then
-      cursor .;
-    #   cursor --classic .;
-  else
-      cursor "$@";
-    #   cursor --classic "$@";
-  fi;
-}
-
 # `c` with no arguments opens the current directory in VS Code, otherwise
 # opens the given location
 function c() {
