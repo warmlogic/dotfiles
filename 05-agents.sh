@@ -17,7 +17,7 @@ command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash
 command -v codex >/dev/null || curl -fsSL https://chatgpt.com/codex/install.sh | sh
 command -v roborev >/dev/null || curl -fsSL https://roborev.io/install.sh | bash
 
-# Private config: ~/.claude, ~/.codex and ~/.roborev files tracked in
+# Private config: ~/.claude, ~/.codex, ~/.roborev, and ~/.gstack files tracked in
 # warmlogic/dotfiles-private, a bare repo whose work tree is $HOME (see the
 # README's "Claude Code and Codex config"). Runs until main tracks origin,
 # the last step, so a re-run finishes a restore that failed partway. Every
