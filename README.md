@@ -181,6 +181,7 @@ AWS credentials come from your Google Workspace account through its SAML app, so
 | Command                   | When                              | What it does                                                                                                                     |
 | ------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `aws-setup-gsts`          | once, or to repair or switch back | Signs in, points the default profile at gsts, removes static keys that would override it, then runs `aws-setup-ecr-eks`          |
+| `aws-refresh-gsts`        | before stepping away              | Signs gsts out of Google and back in through its Chromium window, then gets new AWS credentials                                  |
 | `aws-setup-ecr-eks`       | once; again for a new EKS cluster | Points Docker at the ECR credential helper; adds every EKS cluster you can list to `~/.kube/config`, keeping the current context |
 | `aws-login-chrome`        | each session, as a fallback       | Gets credentials through Chrome and the samltoawsstskeys extension and writes them to `~/.aws/credentials`                       |
 | `aws-login-chrome-manual` | when that automation fails        | Moves a credentials file you downloaded with the extension by hand into place                                                    |
