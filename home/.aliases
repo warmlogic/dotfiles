@@ -178,6 +178,11 @@ alias lspath='echo -e ${PATH//:/\\n}'
 # move the file it downloads into place with this.
 alias aws-login-chrome-manual="mv -f ${AWS_GOOGLE_SAML_DOWNLOAD_FILE} ${AWS_SHARED_CREDENTIALS_FILE}"
 
+# Sign in to Google again and get new AWS credentials, e.g. before going AFK.
+# --headful is needed: --clean alone stops early if the cached AWS credentials
+# are still valid, leaving gsts signed out of Google.
+alias aws-refresh-gsts='$(aws configure get credential_process) --clean --headful --output none'
+
 # Oh My Zsh's git plugin aliases gsts to `git stash show --text`, which shadows
 # the gsts AWS credential tool (https://github.com/ruimarinho/gsts)
 unalias gsts 2>/dev/null
